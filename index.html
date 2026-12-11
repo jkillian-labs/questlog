@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Taskmaster">
 <title>Taskmaster</title>
-<meta name="claude:search" content="A simple daily to-do app: dump tasks into an inbox from the box at the top, promote up to ten to Today or line them up for Tomorrow (they move into Today on their own the next day), and tick them off into a Done log grouped by day with today and this-week counts, which can be cleared after a confirmation. Unfinished tasks roll over and get flagged after three days. A switcher at the bottom changes the theme between Magma, Forest, Ocean and a silvery moonlit Night. Made for phone and laptop.">
+<meta name="claude:search" content="A simple daily to-do app: dump tasks into an inbox from the box at the top, promote up to ten to Today or line them up for Tomorrow (they move into Today on their own the next day), and tick them off into a Done log grouped by day with today and this-week counts, which can be cleared after a confirmation. Swipe an inbox task left to delete it, with undo. Unfinished tasks roll over and get flagged after three days. A switcher at the bottom changes the theme between Magma, Forest, Ocean and a silvery moonlit Night. Made for phone and laptop.">
 <script>try{const s=localStorage.getItem('ten-things-skin');if(s)document.documentElement.dataset.skin=s;}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&display=swap" rel="stylesheet">
@@ -85,6 +85,13 @@ li.item{border-bottom:1px solid var(--line);padding:6px 0}
 .inbox .meta{margin-left:0}
 .warn{color:var(--warn);font-weight:500}
 .mini{flex:none;min-width:44px;min-height:44px;border:0;background:none;cursor:pointer;font-weight:500;color:var(--a2)}
+.mini.off{opacity:.35}
+li.sw{position:relative;padding:0;overflow:hidden}
+.swfg{position:relative;background:var(--bg);padding:6px 0;touch-action:pan-y;transition:transform .18s ease;z-index:1}
+.swbg{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:stretch;background:var(--warn)}
+.swbg button{width:96px;border:0;background:none;color:var(--on);font-weight:600;cursor:pointer}
+li.sw.far .swbg button{width:100%;text-align:right;padding-right:24px}
+#toast .undo{margin-left:12px;min-height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
 [data-skin=forest] .mini{color:var(--a1)}
 .more{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 8px}
 .more button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--field);cursor:pointer}
@@ -180,7 +187,7 @@ for(const b of document.querySelectorAll('.skins button'))b.addEventListener('cl
 setSkin(document.documentElement.dataset.skin||'night');
 
 let tasks=new Map(),store=null,loaded=false,rolled=false,openId=null,confirming=false,histOpen=false;
-let tt;function flash(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,2400);}
+let tt;function flash(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;t.style.pointerEvents='none';clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,2600);}
 
 /* ---- storage: your Claude account when available, this device otherwise ---- */
 function saveLocal(){try{const d=JSON.parse(localStorage.getItem(LS))||{};d.tasks=[...tasks.values()];localStorage.setItem(LS,JSON.stringify(d));}catch(e){}}
@@ -203,12 +210,10 @@ const done=()=>[...tasks.values()].filter(t=>t.done&&t.doneAt).sort((a,b)=>b.don
 const dayOf=t=>t.doneDay||dstr(new Date(t.doneAt));
 function rollover(){
   if(!loaded)return;const td=today();
-  let i=0;
-  for(const t of [...tasks.values()]){
-    if(t.done)continue;
-    if(t.list==='today'&&t.day&&t.day<td)put({...t,day:td,rolls:(t.rolls||0)+1});
-    else if(t.list==='tomorrow'&&t.day&&t.day<=td)put({...t,list:'today',day:td,added:Date.now()+(i++),rolls:0});
-  }
+  for(const t of [...tasks.values()])if(!t.done&&t.list==='today'&&t.day&&t.day<td)put({...t,day:td,rolls:(t.rolls||0)+1});
+  // tomorrow's tasks move up only while Today has room; the rest wait in Tomorrow
+  let room=CAP-active().length,i=0;
+  for(const t of tomorrow()){if(!(t.day&&t.day<=td))continue;if(room<=0)break;room--;put({...t,list:'today',day:td,added:Date.now()+(i++),rolls:0});}
 }
 function dayLabel(ds){
   const td=today(),y=dstr(new Date(Date.now()-DAY));
@@ -222,26 +227,29 @@ function render(){
   const d=done(),week=d.filter(t=>Date.now()-t.doneAt<7*DAY).length,td=d.filter(t=>dayOf(t)===today()).length;
   $('#sub').textContent=!loaded?'Loading your list…':(store?'Synced to your Claude account':'Saved on this device only');
 
-  const tl=active(),n=tl.length;
-  $('#tCount').textContent=n+' of '+CAP;$('#tCount').className='count'+(n>=CAP?' full':'');
+  const tl=active(),n=tl.length,tFull=n>=CAP,mFull=tomorrow().length>=CAP;
+  $('#tCount').textContent=n+' of '+CAP+(tFull?' · full':'');$('#tCount').className='count'+(n>=CAP?' full':'');
   $('#tList').innerHTML=tl.length?tl.map(t=>{const open=openId===t.id;return `<li class="item">
-    <div class="row"><button class="check" data-act="done" data-id="${esc(t.id)}" aria-label="Mark done"></button><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini" data-act="toTomorrow" data-id="${esc(t.id)}" aria-label="Move to tomorrow">↓ Tomorrow</button></div>
+    <div class="row"><button class="check" data-act="done" data-id="${esc(t.id)}" aria-label="Mark done"></button><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini${mFull?' off':''}" data-act="toTomorrow" data-id="${esc(t.id)}" aria-label="Move to tomorrow">↓ Tomorrow</button></div>
     ${t.rolls?`<div class="meta"><span class="${t.rolls>=3?'warn':''}">Rolled over ${t.rolls}×</span></div>`:''}
     ${open?`<div class="more"><button data-act="toTomorrow" data-id="${esc(t.id)}">Push to tomorrow</button><button data-act="toInbox" data-id="${esc(t.id)}">Back to inbox</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')
     :`<li class="empty">${td?'All clear. Nice work.':'Nothing yet. Tap Today on an inbox task to make it a priority.'}</li>`;
 
   const ml=tomorrow();
-  $('#mCount').textContent=ml.length?ml.length+' of '+CAP:'';$('#mCount').className='count'+(ml.length>=CAP?' full':'');
+  $('#mCount').textContent=ml.length?ml.length+' of '+CAP+(mFull?' · full':''):'';$('#mCount').className='count'+(ml.length>=CAP?' full':'');
   $('#mList').innerHTML=ml.length?ml.map(t=>{const open=openId===t.id;return `<li class="item tmrw">
-    <div class="row"><span class="dot" aria-hidden="true">○</span><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini" data-act="toToday" data-id="${esc(t.id)}" aria-label="Move to today">↑ Today</button><button class="mini" data-act="toInbox" data-id="${esc(t.id)}" aria-label="Move back to inbox">↓ Inbox</button></div>
+    <div class="row"><span class="dot" aria-hidden="true">○</span><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini${tFull?' off':''}" data-act="toToday" data-id="${esc(t.id)}" aria-label="Move to today">↑ Today</button><button class="mini" data-act="toInbox" data-id="${esc(t.id)}" aria-label="Move back to inbox">↓ Inbox</button></div>
+    ${t.day&&t.day<=today()?`<div class="meta"><span class="warn">Waiting: Today is full</span></div>`:''}
     ${open?`<div class="more"><button data-act="toToday" data-id="${esc(t.id)}">Do it today</button><button data-act="toInbox" data-id="${esc(t.id)}">Back to inbox</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')
     :`<li class="empty">Nothing lined up. Tap Tomorrow on an inbox task and it moves into Today on its own tomorrow morning.</li>`;
 
   const ib=inbox();$('#iCount').textContent=ib.length||'';
-  $('#iList').innerHTML=ib.length?ib.map(t=>{const a=daysAgo(t.created),open=openId===t.id;return `<li class="item">
-    <div class="row"><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini" data-act="toToday" data-id="${esc(t.id)}">Today</button><button class="mini" data-act="toTomorrow" data-id="${esc(t.id)}">Tomorrow</button></div>
+  $('#iList').innerHTML=ib.length?ib.map(t=>{const a=daysAgo(t.created),open=openId===t.id;return `<li class="item sw" data-id="${esc(t.id)}">
+    <div class="swbg"><button data-act="swDelete" data-id="${esc(t.id)}">Delete</button></div>
+    <div class="swfg">
+    <div class="row"><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini${tFull?' off':''}" data-act="toToday" data-id="${esc(t.id)}">Today</button><button class="mini${mFull?' off':''}" data-act="toTomorrow" data-id="${esc(t.id)}">Tomorrow</button></div>
     <div class="meta"><span>${a===0?'Added today':a===1?'Yesterday':a+' days ago'}</span></div>
-    ${open?`<div class="more"><button data-act="done" data-id="${esc(t.id)}">Mark done</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')
+    ${open?`<div class="more"><button data-act="done" data-id="${esc(t.id)}">Mark done</button><button class="del" data-act="swDelete" data-id="${esc(t.id)}">Delete</button></div>`:''}</div></li>`;}).join('')
     :`<li class="empty">Empty. Use the box at the top to dump anything on your mind.</li>`;
 
   $('#dCount').textContent=d.length?d.length+' total':'';
@@ -283,7 +291,34 @@ function renderHistory(d,week){
 /* ---- actions ---- */
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&histOpen){histOpen=false;render();}});
 $('#iForm').addEventListener('submit',e=>{e.preventDefault();const el=$('#iIn'),v=el.value.trim();if(!v)return;const now=Date.now();put({id:uid(),text:v,list:'inbox',done:false,created:now,added:now,day:null,rolls:0});el.value='';el.focus();});
+/* ---- swipe left to delete (inbox) ---- */
+let sw=null,suppress=false;const OPEN=96,iList=$('#iList');
+function closeSwipes(except){for(const li of iList.querySelectorAll('.sw.opened'))if(li!==except){li.classList.remove('opened');li.querySelector('.swfg').style.transform='';}}
+iList.addEventListener('pointerdown',e=>{const fg=e.target.closest('.swfg');if(!fg||(e.pointerType==='mouse'&&e.button!==0))return;const li=fg.parentElement;sw={fg,li,x:e.clientX,y:e.clientY,dx:0,on:false,base:li.classList.contains('opened')?-OPEN:0,pid:e.pointerId};});
+iList.addEventListener('pointermove',e=>{
+  if(!sw)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
+  if(!sw.on){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){sw=null;return;}if(Math.abs(dx)<10)return;sw.on=true;closeSwipes(sw.li);try{sw.fg.setPointerCapture(sw.pid);}catch(_){}sw.fg.style.transition='none';}
+  sw.dx=Math.min(0,sw.base+dx);sw.fg.style.transform=`translateX(${sw.dx}px)`;sw.li.classList.toggle('far',-sw.dx>sw.li.offsetWidth*0.5);
+});
+function swEnd(){
+  if(!sw)return;const s=sw;sw=null;if(!s.on)return;
+  suppress=true;setTimeout(()=>suppress=false,60);s.fg.style.transition='';
+  const w=s.li.offsetWidth,t=tasks.get(s.li.dataset.id);
+  if(-s.dx>w*0.5&&t){s.fg.style.transform=`translateX(${-w}px)`;setTimeout(()=>delWithUndo(t),180);}
+  else if(-s.dx>50){s.fg.style.transform=`translateX(${-OPEN}px)`;s.li.classList.add('opened');}
+  else{s.fg.style.transform='';s.li.classList.remove('opened','far');}
+}
+iList.addEventListener('pointerup',swEnd);iList.addEventListener('pointercancel',swEnd);
+function delWithUndo(t){
+  const copy={...t};drop(t.id);
+  const el=$('#toast');clearTimeout(tt);el.innerHTML='';const s=document.createElement('span');s.textContent='Task deleted';
+  const b=document.createElement('button');b.className='undo';b.textContent='Undo';b.onclick=()=>{put(copy);el.style.opacity=0;el.style.pointerEvents='none';};
+  el.append(s,b);el.style.opacity=1;el.style.pointerEvents='auto';tt=setTimeout(()=>{el.style.opacity=0;el.style.pointerEvents='none';},4500);
+}
+
 document.addEventListener('click',e=>{
+  if(suppress){e.preventDefault();e.stopPropagation();return;}
+  if(!e.target.closest('.sw.opened'))closeSwipes();
   const el=e.target.closest('[data-act]');if(!el)return;
   const id=el.dataset.id,t=id&&tasks.get(id),act=el.dataset.act;
   if(act==='open'){openId=openId===id?null:id;render();return;}
@@ -295,8 +330,9 @@ document.addEventListener('click',e=>{
   if(!t)return;openId=null;
   if(act==='done'){put({...t,done:true,doneAt:Date.now(),doneDay:today()});flash('Done ✓');}
   else if(act==='undo'){const room=active().length<CAP;put({...t,done:false,doneAt:null,doneDay:null,list:room?'today':'inbox',day:room?today():null,added:Date.now(),rolls:0});}
-  else if(act==='toToday'){if(active().length>=CAP)return flash('Today is full. Finish or bump one first.');put({...t,list:'today',day:today(),added:Date.now(),rolls:0});}
-  else if(act==='toTomorrow'){if(tomorrow().length>=CAP)return flash('Tomorrow is full.');put({...t,list:'tomorrow',day:tmrwStr(),added:Date.now(),rolls:0});flash('Lined up for tomorrow');}
+  else if(act==='swDelete'){delWithUndo(t);}
+  else if(act==='toToday'){if(active().length>=CAP)return flash('Today is full (10 of 10). Finish one or push one to tomorrow first.');put({...t,list:'today',day:today(),added:Date.now(),rolls:0});}
+  else if(act==='toTomorrow'){if(tomorrow().length>=CAP)return flash('Tomorrow is full (10 of 10).');put({...t,list:'tomorrow',day:tmrwStr(),added:Date.now(),rolls:0});flash('Lined up for tomorrow');}
   else if(act==='toInbox')put({...t,list:'inbox',day:null,rolls:0});
   else if(act==='delete')drop(id);
 });
