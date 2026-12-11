@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en" data-skin="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Taskmaster">
+<title>Taskmaster</title>
+<meta name="claude:search" content="A simple daily to-do app: dump tasks into an inbox from the box at the top, promote up to ten to Today or line them up for Tomorrow (they move into Today on their own the next day), and tick them off into a Done log grouped by day with today and this-week counts, which can be cleared after a confirmation. Unfinished tasks roll over and get flagged after three days. A switcher at the bottom changes the theme between Magma, Forest, Ocean and a silvery moonlit Night. Made for phone and laptop.">
+<script>try{const s=localStorage.getItem('ten-things-skin');if(s)document.documentElement.dataset.skin=s;}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+[data-skin=night]{color-scheme:dark;--bg:#0b0c0f;--ink:#eceef2;--grey:#8b909c;--line:#22252c;--soft:#15171c;--field:#07080a;--a1:#e4e7ed;--a2:#b4bac5;--a3:#cfd4dc;--warn:#e9b9a4;--on:#0b0c0f}
+[data-skin=magma]{color-scheme:dark;--bg:#1a0f0c;--ink:#ffe9dc;--grey:#c9876a;--line:#3a1f17;--soft:#26150f;--field:#120a08;--a1:#ff5a1f;--a2:#ff8a3d;--a3:#ffc247;--warn:#ff7a52;--on:#1a0f0c}
+[data-skin=forest]{color-scheme:light;--bg:#eef2e8;--ink:#203326;--grey:#6c8070;--line:#d6decf;--soft:#e2e9da;--field:#f7f9f3;--a1:#3f6b48;--a2:#5d8a63;--a3:#a0794a;--warn:#b0603a;--on:#ffffff}
+[data-skin=ocean]{color-scheme:dark;--bg:#0b2236;--ink:#e6f6ff;--grey:#89a9bd;--line:#18384f;--soft:#102c44;--field:#081a2a;--a1:#2fb3d6;--a2:#7fd8f0;--a3:#f4d6a0;--warn:#ff9f7a;--on:#0b2236}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 76px) env(safe-area-inset-left);transition:background .3s,color .3s}
+h1,h2{font-family:Outfit,system-ui,sans-serif;font-weight:500;letter-spacing:-0.01em;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--a2);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:0 0 10px}
+.band{height:14px;margin-bottom:20px}
+[data-skin=night] .band{border-top:2px solid var(--a1);border-bottom:1px solid var(--grey);height:8px;opacity:.7}
+[data-skin=night] #day{font-weight:200}
+[data-skin=magma] .band{background:var(--a1);border-bottom:4px solid var(--a3)}
+[data-skin=forest] .band{background:var(--a1);border-bottom:4px solid var(--a3)}
+[data-skin=ocean] .band{background:var(--a1);border-radius:0 0 50% 50%/0 0 14px 14px;height:18px}
+#day{font-size:clamp(34px,7vw,50px);font-weight:300;color:var(--a1)}
+[data-skin=forest] #day{color:var(--ink)}
+#sub{color:var(--grey);margin-top:8px;font-size:15px}
+.share{position:absolute;right:16px;top:0;--claude-color:var(--ink);--claude-background:var(--soft);--claude-radius:999px;--claude-font-family:Outfit,system-ui,sans-serif}
+form.dump{display:flex;gap:8px;max-width:620px;margin:18px 0 4px}
+form.dump input{flex:1;min-height:48px;padding:0 18px;font-size:16px;border:1.5px solid var(--line);border-radius:999px;background:var(--field)}
+form.dump input::placeholder{color:var(--grey)}
+form.dump button{min-width:48px;min-height:48px;border-radius:50%;border:0;background:var(--a2);color:var(--on);font-size:24px;font-weight:300;cursor:pointer}
+</style>
+<header>
+  <div class="band"></div>
+  <div class="wrap" style="position:relative">
+    <h1 id="day">Today</h1><div id="sub">Loading your list…</div>
+    <form class="dump" id="iForm"><input id="iIn" placeholder="Dump a task, hit enter" autocomplete="off" enterkeyhint="done" aria-label="New task for the inbox"><button aria-label="Add to inbox">+</button></form>
+  </div>
+</header>
+
+<style>
+#brief{display:none;margin:4px auto 8px}
+#brief.show{display:block}
+.note{border-left:4px solid var(--warn);background:var(--soft);padding:12px 16px;border-radius:0 14px 14px 0}
+.note b{display:block;margin-bottom:2px;font-weight:600}
+</style>
+<section class="wrap" id="brief"></section>
+
+<style>
+main{display:grid;gap:28px;grid-template-columns:minmax(0,1fr);padding-top:10px;padding-bottom:24px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:36px}}
+@media(max-width:899px){main .today{order:-1}}
+section.col{border-top:3px solid var(--c);padding-top:14px}
+.today{--c:var(--a1)}.inbox{--c:var(--a2)}.done-col{--c:var(--a3)}
+.colhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.colhead h2{font-size:28px}
+.colhead h2::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-left:6px;vertical-align:middle}
+.count{font-size:15px;color:var(--grey)}
+.sub2{margin-top:28px;padding-top:12px;border-top:1px dashed var(--line)}
+.sub2 h3{font-size:20px;font-weight:500;color:var(--grey)}
+.tmrw .txt{color:var(--grey)}
+.dot{flex:none;width:28px;height:28px;display:grid;place-items:center;color:var(--grey);font-size:13px}
+.count.full{color:var(--warn);font-weight:500}
+ul.list{list-style:none;margin:8px 0 0;padding:0}
+li.item{border-bottom:1px solid var(--line);padding:6px 0}
+.row{display:flex;align-items:center;gap:10px;min-height:44px}
+.check{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--a1);background:transparent;cursor:pointer}
+.check:hover{background:color-mix(in srgb,var(--a1) 20%,transparent)}
+.txt{flex:1;cursor:pointer;background:none;border:0;padding:6px 0;text-align:left;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 4px 38px;font-size:13px;color:var(--grey)}
+.inbox .meta{margin-left:0}
+.warn{color:var(--warn);font-weight:500}
+.mini{flex:none;min-width:44px;min-height:44px;border:0;background:none;cursor:pointer;font-weight:500;color:var(--a2)}
+[data-skin=forest] .mini{color:var(--a1)}
+.more{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 8px}
+.more button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--field);cursor:pointer}
+.more .del{color:var(--warn);border-color:var(--warn)}
+.empty{color:var(--grey);font-size:15px;padding:10px 0}
+.stat{display:flex;gap:22px;margin:14px 0 4px}
+.stat div{font-size:13px;color:var(--grey)}
+.stat b{display:block;font-size:34px;font-weight:300;color:var(--ink);line-height:1.1}
+.dayhead{font-size:14px;font-weight:600;color:var(--grey);margin:16px 0 2px;display:flex;justify-content:space-between}
+.tick{flex:none;width:22px;height:22px;border-radius:50%;background:var(--a3);color:var(--on);display:grid;place-items:center;font-size:12px}
+.older{color:var(--grey);font-size:14px;padding:10px 0}
+.clear{min-height:44px;padding:0 16px;margin-top:10px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--grey);cursor:pointer}
+.confirm{margin-top:10px;padding:12px 14px;border:1.5px solid var(--warn);border-radius:14px;background:var(--soft)}
+.confirm p{margin:0 0 10px}
+.confirm div{display:flex;gap:8px;flex-wrap:wrap}
+.confirm button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--field);cursor:pointer}
+.confirm .yes{background:var(--warn);border-color:var(--warn);color:var(--on);font-weight:600}
+</style>
+<main class="wrap">
+  <section class="col inbox">
+    <div class="colhead"><h2>Inbox</h2><span class="count" id="iCount"></span></div>
+    <ul class="list" id="iList"></ul>
+  </section>
+  <section class="col today">
+    <div class="colhead"><h2>Today</h2><span class="count" id="tCount"></span></div>
+    <ul class="list" id="tList"></ul>
+    <div class="colhead sub2"><h3>Tomorrow</h3><span class="count" id="mCount"></span></div>
+    <ul class="list" id="mList"></ul>
+  </section>
+  <section class="col done-col">
+    <div class="colhead"><h2>Done</h2><span class="count" id="dCount"></span></div>
+    <button class="statbtn" data-act="history" aria-label="See everything you've done"><div class="stat" id="stat"></div></button>
+    <div id="dList"></div>
+    <button class="seeall" data-act="history">See everything you’ve done →</button>
+    <div id="clearBox"></div>
+  </section>
+</main>
+
+<style>
+.statbtn{display:block;width:100%;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.seeall{min-height:44px;margin-top:12px;padding:0 18px;border-radius:999px;border:0;background:var(--a3);color:var(--on);font-weight:600;cursor:pointer}
+#history{position:fixed;inset:0;z-index:8;background:var(--bg);overflow-y:auto;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 40px)}
+#history[hidden]{display:none}
+.hhead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:22px 0 6px}
+.hhead h2{font-size:clamp(30px,6vw,44px);font-weight:300}
+.close{min-width:44px;min-height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--soft);font-size:20px;cursor:pointer}
+.hstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 8px}
+@media(max-width:560px){.hstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hstats div{background:var(--soft);border-radius:14px;padding:14px;color:var(--grey);font-size:14px}
+.hstats b{display:block;font-size:34px;font-weight:300;color:var(--a3);line-height:1.1}
+.hweek{font-size:20px;font-weight:500;margin:28px 0 4px;padding-top:12px;border-top:3px solid var(--a3);display:flex;justify-content:space-between}
+.hweek span{color:var(--grey);font-size:15px;font-weight:400}
+#hList{max-width:760px}
+</style>
+<div id="history" hidden role="dialog" aria-label="Everything you've done">
+  <div class="wrap" style="max-width:800px">
+    <div class="hhead"><h2>What you’ve done</h2><button class="close" data-act="historyClose" aria-label="Close">✕</button></div>
+    <div class="hstats" id="hStats"></div>
+    <div id="hList"></div>
+  </div>
+</div>
+
+<style>
+.skins{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--soft);border:1px solid var(--line);z-index:4;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.skins button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--grey);cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500}
+.skins button i{width:12px;height:12px;border-radius:50%;flex:none}
+.skins button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+@media(max-width:400px){.skins button{padding:0 10px}}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 76px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw;text-align:center;z-index:5}
+</style>
+<nav class="skins" aria-label="Theme">
+  <button data-skin="magma"><i style="background:#ff5a1f"></i>Magma</button>
+  <button data-skin="forest"><i style="background:#3f6b48"></i>Forest</button>
+  <button data-skin="ocean"><i style="background:#2fb3d6"></i>Ocean</button>
+  <button data-skin="night"><i style="background:#e4e7ed"></i>Night</button>
+</nav>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>dstr(new Date());
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const DAY=864e5,CAP=10,LS='three-things-v1',SHOW_DAYS=3,SKIN='ten-things-skin';
+const daysAgo=ts=>Math.floor((Date.now()-ts)/DAY);
+
+/* ---- theme switcher ---- */
+function setSkin(s){document.documentElement.dataset.skin=s;for(const b of document.querySelectorAll('.skins button'))b.setAttribute('aria-pressed',b.dataset.skin===s);try{localStorage.setItem(SKIN,s);}catch(e){}}
+for(const b of document.querySelectorAll('.skins button'))b.addEventListener('click',()=>setSkin(b.dataset.skin));
+setSkin(document.documentElement.dataset.skin||'night');
+
+let tasks=new Map(),store=null,loaded=false,rolled=false,openId=null,confirming=false,histOpen=false;
+let tt;function flash(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,2400);}
+
+/* ---- storage: your Claude account when available, this device otherwise ---- */
+function saveLocal(){try{const d=JSON.parse(localStorage.getItem(LS))||{};d.tasks=[...tasks.values()];localStorage.setItem(LS,JSON.stringify(d));}catch(e){}}
+function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LS))||{};for(const t of d.tasks||[])tasks.set(t.id,t);}catch(e){}}
+async function put(obj){
+  tasks.set(obj.id,obj);render();
+  if(store){try{await store.db.doc(store.base+'/'+obj.id).set(obj);}catch(e){flash('Couldn’t save that. Check your connection.');}}else saveLocal();
+}
+async function drop(id){
+  tasks.delete(id);render();
+  if(store){try{await store.db.doc(store.base+'/'+id).delete();}catch(e){flash('Couldn’t delete that.');}}else saveLocal();
+}
+
+/* ---- derived ---- */
+const active=()=>[...tasks.values()].filter(t=>t.list==='today'&&!t.done).sort((a,b)=>a.added-b.added);
+const tomorrow=()=>[...tasks.values()].filter(t=>t.list==='tomorrow'&&!t.done).sort((a,b)=>a.added-b.added);
+const tmrwStr=()=>{const d=new Date();d.setDate(d.getDate()+1);return dstr(d);};
+const inbox=()=>[...tasks.values()].filter(t=>t.list==='inbox'&&!t.done).sort((a,b)=>b.created-a.created);
+const done=()=>[...tasks.values()].filter(t=>t.done&&t.doneAt).sort((a,b)=>b.doneAt-a.doneAt);
+const dayOf=t=>t.doneDay||dstr(new Date(t.doneAt));
+function rollover(){
+  if(!loaded)return;const td=today();
+  let i=0;
+  for(const t of [...tasks.values()]){
+    if(t.done)continue;
+    if(t.list==='today'&&t.day&&t.day<td)put({...t,day:td,rolls:(t.rolls||0)+1});
+    else if(t.list==='tomorrow'&&t.day&&t.day<=td)put({...t,list:'today',day:td,added:Date.now()+(i++),rolls:0});
+  }
+}
+function dayLabel(ds){
+  const td=today(),y=dstr(new Date(Date.now()-DAY));
+  if(ds===td)return 'Today';if(ds===y)return 'Yesterday';
+  const [Y,M,D]=ds.split('-').map(Number);return new Date(Y,M-1,D).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+}
+
+/* ---- render ---- */
+function render(){
+  $('#day').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+  const d=done(),week=d.filter(t=>Date.now()-t.doneAt<7*DAY).length,td=d.filter(t=>dayOf(t)===today()).length;
+  $('#sub').textContent=!loaded?'Loading your list…':(store?'Synced to your Claude account':'Saved on this device only');
+
+  const tl=active(),n=tl.length;
+  $('#tCount').textContent=n+' of '+CAP;$('#tCount').className='count'+(n>=CAP?' full':'');
+  $('#tList').innerHTML=tl.length?tl.map(t=>{const open=openId===t.id;return `<li class="item">
+    <div class="row"><button class="check" data-act="done" data-id="${esc(t.id)}" aria-label="Mark done"></button><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini" data-act="toTomorrow" data-id="${esc(t.id)}" aria-label="Move to tomorrow">↓ Tomorrow</button></div>
+    ${t.rolls?`<div class="meta"><span class="${t.rolls>=3?'warn':''}">Rolled over ${t.rolls}×</span></div>`:''}
+    ${open?`<div class="more"><button data-act="toTomorrow" data-id="${esc(t.id)}">Push to tomorrow</button><button data-act="toInbox" data-id="${esc(t.id)}">Back to inbox</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')
+    :`<li class="empty">${td?'All clear. Nice work.':'Nothing yet. Tap Today on an inbox task to make it a priority.'}</li>`;
+
+  const ml=tomorrow();
+  $('#mCount').textContent=ml.length?ml.length+' of '+CAP:'';$('#mCount').className='count'+(ml.length>=CAP?' full':'');
+  $('#mList').innerHTML=ml.length?ml.map(t=>{const open=openId===t.id;return `<li class="item tmrw">
+    <div class="row"><span class="dot" aria-hidden="true">○</span><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini" data-act="toToday" data-id="${esc(t.id)}" aria-label="Move to today">↑ Today</button><button class="mini" data-act="toInbox" data-id="${esc(t.id)}" aria-label="Move back to inbox">↓ Inbox</button></div>
+    ${open?`<div class="more"><button data-act="toToday" data-id="${esc(t.id)}">Do it today</button><button data-act="toInbox" data-id="${esc(t.id)}">Back to inbox</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')
+    :`<li class="empty">Nothing lined up. Tap Tomorrow on an inbox task and it moves into Today on its own tomorrow morning.</li>`;
+
+  const ib=inbox();$('#iCount').textContent=ib.length||'';
+  $('#iList').innerHTML=ib.length?ib.map(t=>{const a=daysAgo(t.created),open=openId===t.id;return `<li class="item">
+    <div class="row"><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button><button class="mini" data-act="toToday" data-id="${esc(t.id)}">Today</button><button class="mini" data-act="toTomorrow" data-id="${esc(t.id)}">Tomorrow</button></div>
+    <div class="meta"><span>${a===0?'Added today':a===1?'Yesterday':a+' days ago'}</span></div>
+    ${open?`<div class="more"><button data-act="done" data-id="${esc(t.id)}">Mark done</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')
+    :`<li class="empty">Empty. Use the box at the top to dump anything on your mind.</li>`;
+
+  $('#dCount').textContent=d.length?d.length+' total':'';
+  $('#stat').innerHTML=`<div><b>${td}</b>today</div><div><b>${week}</b>this week</div>`;
+  if(!d.length)confirming=false;
+  $('#clearBox').innerHTML=!d.length?'':confirming
+    ?`<div class="confirm" role="alertdialog" aria-label="Confirm clear"><p>Are you sure you want to clear all ${d.length} done task${d.length>1?'s':''}? This can’t be undone.</p><div><button class="yes" data-act="clearYes">Yes, clear them</button><button data-act="clearNo">Cancel</button></div></div>`
+    :`<button class="clear" data-act="clearAsk">Clear done</button>`;
+  const recent=d.filter(t=>daysAgo(t.doneAt)<SHOW_DAYS),older=d.length-recent.length,groups=new Map();
+  for(const t of recent){const k=dayOf(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);}
+  $('#dList').innerHTML=recent.length?[...groups].map(([k,arr])=>`<div class="dayhead"><span>${esc(dayLabel(k))}</span><span>${arr.length}</span></div><ul class="list" style="margin-top:2px">${arr.map(t=>{const open=openId===t.id;return `<li class="item"><div class="row"><span class="tick" aria-hidden="true">✓</span><button class="txt" data-act="open" data-id="${esc(t.id)}">${esc(t.text)}</button></div>
+    ${open?`<div class="more"><button data-act="undo" data-id="${esc(t.id)}">Not done yet</button><button class="del" data-act="delete" data-id="${esc(t.id)}">Delete</button></div>`:''}</li>`;}).join('')}</ul>`).join('')+(older?`<div class="older">Plus ${older} earlier.</div>`:'')
+    :`<p class="empty">Tick something off and it lands here, so you can see what you’ve gotten through.</p>`;
+
+  renderHistory(d,week);
+  const stuck=tl.filter(t=>(t.rolls||0)>=3),b=$('#brief');
+  b.innerHTML=stuck.length&&loaded?`<div class="note"><b>Getting avoided</b>${stuck.map(t=>esc(t.text)).join(', ')} ${stuck.length>1?'have':'has'} rolled over 3+ days. Do it, make it smaller, or let it go.</div>`:'';
+  b.className=b.innerHTML?'wrap show':'wrap';
+}
+
+function weekStart(ds){const [Y,M,D]=ds.split('-').map(Number);const d=new Date(Y,M-1,D);d.setDate(d.getDate()-((d.getDay()+6)%7));return dstr(d);}
+function renderHistory(d,week){
+  const h=$('#history');h.hidden=!histOpen;document.body.style.overflow=histOpen?'hidden':'';
+  if(!histOpen)return;
+  const byDay=new Map();for(const t of d){const k=dayOf(t);if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(t);}
+  const best=Math.max(0,...[...byDay.values()].map(a=>a.length));
+  const mo=d.filter(t=>Date.now()-t.doneAt<30*DAY).length;
+  $('#hStats').innerHTML=`<div><b>${d.length}</b>all time</div><div><b>${mo}</b>last 30 days</div><div><b>${week}</b>last 7 days</div><div><b>${best}</b>best day</div>`;
+  if(!d.length){$('#hList').innerHTML=`<p class="empty">Nothing finished yet. Everything you tick off will collect here.</p>`;return;}
+  const weeks=new Map();for(const [k,arr] of byDay){const w=weekStart(k);if(!weeks.has(w))weeks.set(w,[]);weeks.get(w).push([k,arr]);}
+  const thisWeek=weekStart(today());
+  $('#hList').innerHTML=[...weeks].map(([w,days])=>{
+    const [Y,M,D]=w.split('-').map(Number),label=w===thisWeek?'This week':'Week of '+new Date(Y,M-1,D).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+    const n=days.reduce((s,[,a])=>s+a.length,0);
+    return `<div class="hweek">${esc(label)}<span>${n} done</span></div>`+days.map(([k,arr])=>`<div class="dayhead"><span>${esc(dayLabel(k))}</span><span>${arr.length}</span></div><ul class="list" style="margin-top:2px">${arr.map(t=>`<li class="item"><div class="row"><span class="tick" aria-hidden="true">✓</span><span class="txt" style="cursor:default">${esc(t.text)}</span></div></li>`).join('')}</ul>`).join('');
+  }).join('');
+}
+
+/* ---- actions ---- */
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&histOpen){histOpen=false;render();}});
+$('#iForm').addEventListener('submit',e=>{e.preventDefault();const el=$('#iIn'),v=el.value.trim();if(!v)return;const now=Date.now();put({id:uid(),text:v,list:'inbox',done:false,created:now,added:now,day:null,rolls:0});el.value='';el.focus();});
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const id=el.dataset.id,t=id&&tasks.get(id),act=el.dataset.act;
+  if(act==='open'){openId=openId===id?null:id;render();return;}
+  if(act==='history'){histOpen=true;render();$('#history').scrollTop=0;return;}
+  if(act==='historyClose'){histOpen=false;render();return;}
+  if(act==='clearAsk'){confirming=true;render();return;}
+  if(act==='clearNo'){confirming=false;render();return;}
+  if(act==='clearYes'){confirming=false;const ids=done().map(x=>x.id);(async()=>{for(const x of ids)await drop(x);flash('Done list cleared');})();return;}
+  if(!t)return;openId=null;
+  if(act==='done'){put({...t,done:true,doneAt:Date.now(),doneDay:today()});flash('Done ✓');}
+  else if(act==='undo'){const room=active().length<CAP;put({...t,done:false,doneAt:null,doneDay:null,list:room?'today':'inbox',day:room?today():null,added:Date.now(),rolls:0});}
+  else if(act==='toToday'){if(active().length>=CAP)return flash('Today is full. Finish or bump one first.');put({...t,list:'today',day:today(),added:Date.now(),rolls:0});}
+  else if(act==='toTomorrow'){if(tomorrow().length>=CAP)return flash('Tomorrow is full.');put({...t,list:'tomorrow',day:tmrwStr(),added:Date.now(),rolls:0});flash('Lined up for tomorrow');}
+  else if(act==='toInbox')put({...t,list:'inbox',day:null,rolls:0});
+  else if(act==='delete')drop(id);
+});
+
+/* ---- start ---- */
+async function start(){
+  const C=window.claude;let db=null,user=null;
+  const fallback=setTimeout(()=>{if(!loaded){loadLocal();loaded=true;render();rollover();}},10000);
+  try{if(C&&C.use)[db,user]=await Promise.all([C.use('db'),C.use('user')]);}catch(e){}
+  let id=null;try{id=user&&user.id?await user.id():null;}catch(e){}
+  clearTimeout(fallback);
+  if(!db||!id){if(!loaded){loadLocal();loaded=true;render();rollover();}return;}
+  if(loaded){tasks=new Map();rolled=false;}
+  store={db,base:'data/users/'+id};
+  db.collection(store.base).onSnapshot(s=>{
+    const m=new Map();for(const d of s.docs){const v=d.data();if(v&&v.text){const o={...v,id:v.id||d.id};m.set(o.id,o);}}
+    tasks=m;loaded=true;render();
+    if(!(s.metadata&&s.metadata.fromCache)&&!rolled){rolled=true;rollover();}
+  },()=>flash('Lost connection to your saved list.'));
+}
+render();start();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();rollover();}});
+}
+</script>
+</body>
+</html>
